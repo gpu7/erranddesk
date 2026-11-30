@@ -32,6 +32,20 @@ GUIDE_CITIES = {
     "scanning": {"boston", "chicago", "dallas", "denver", "houston", "san-francisco", "seattle"},
     "shredding": {"charlotte"},
 }
+# One new contextual guide link on each of these city pages (Nov 30, 2026).
+# The anchor wraps an existing word, so stripping it restores the previous page.
+GUIDE_LINK_ADDS = {
+    "san-antonio": "/guides/photocopies/",
+    "hillsboro": "/guides/photocopies/",
+    "dallas": "/guides/photocopies/",
+    "chicago": "/guides/photocopies/",
+    "south-burlington": "/guides/photocopies/",
+    "columbia": "/guides/apostille/",
+    "minneapolis": "/guides/apostille/",
+    "aurora-il": "/guides/apostille/",
+    "duluth": "/guides/apostille/",
+    "bloomington": "/guides/apostille/",
+}
 # These guides name places, but not a city we publish, or only as a street, bank, or mailing address.
 NO_CITY_LINKS = {
     "background-checks", "mobile-notary", "money-orders", "passport-checklist",
@@ -418,7 +432,7 @@ def check_site(out, graph):
     new_locs = [loc for loc, _ in new_rows]
     assert new_locs == old_locs
     new_dates = dict(new_rows)
-    assert new_dates["https://erranddesk.com/about/"] == "2026-11-10"
+    assert new_dates["https://erranddesk.com/about/"] == "2026-11-26"
     assert new_dates["https://erranddesk.com/privacy/"] == "2026-11-10"
     assert new_dates["https://erranddesk.com/contact/"] == "2026-11-10"
     recheck_lastmod = {
@@ -433,7 +447,7 @@ def check_site(out, graph):
         "https://erranddesk.com/knoxville/": ("2026-11-09", "2026-11-09"),
         "https://erranddesk.com/bangor/": ("2026-11-09", "2026-11-09"),
         "https://erranddesk.com/columbus-ga/": ("2026-11-09", "2026-11-09"),
-        "https://erranddesk.com/hartford/": ("2026-11-04", "2026-11-16"),
+        "https://erranddesk.com/hartford/": ("2026-11-16", "2026-11-16"),
     }
     new_by_loc = dict(new_rows)
     policy_lastmod = {
@@ -486,7 +500,13 @@ def check_site(out, graph):
             assert "www.hplct.org/using-your-library/wirelessprinting" not in html
             assert re.search(r"<title>(.*?)</title>", html).group(1) == re.search(r"<title>(.*?)</title>", old).group(1)
         else:
-            assert drop_policy_footer(page_outside_faq(html)) == drop_policy_footer(page_outside_faq(old)), slug
+            compared = html
+            if slug in GUIDE_LINK_ADDS:
+                href = GUIDE_LINK_ADDS[slug]
+                anchor = re.compile(rf'<a href="{re.escape(href)}">([^<]*)</a>')
+                assert len(anchor.findall(html)) == len(anchor.findall(old)) + 1, slug
+                compared = anchor.sub(r"\1", html, count=1)
+            assert drop_policy_footer(page_outside_faq(compared)) == drop_policy_footer(page_outside_faq(old)), slug
             if visible_question_faqs(html) == visible_question_faqs(old):
                 assert jsonld_re.findall(html) == jsonld_re.findall(old), slug
             else:
