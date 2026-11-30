@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes src/pages/map.html (the /map/ page) from src/data/us-map.json and src/data/cities.json.
 Run after changing either data file, src/assets/map.js, or the set of city pages:  python3 tools/make_map_page.py
-Deterministic: same inputs give byte-identical output. Every dot links to an existing src/pages/<slug>.html page."""
+Deterministic: same inputs give byte-identical output. Every published city has a src/pages/<slug>.html page; folded satellites link to a section on their hub page."""
 import hashlib, html, json, math
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
@@ -11,21 +11,31 @@ m = json.loads((SRC / "data" / "us-map.json").read_text())
 cdata = json.loads((SRC / "data" / "cities.json").read_text())
 STATES = cdata["states"]  # e.g. {"CO": "Colorado", "WY": "Wyoming"}, in display order
 cities = cdata["cities"]
-for c in cities:
+def page_href(c):
+    hub = c.get("hub")
+    return f"/{hub}/#{c['slug']}" if hub else f"/{c['slug']}/"
+published = [c for c in cities if not c.get("hub")]
+folded = [c for c in cities if c.get("hub")]
+for c in folded:
+    if c["hub"] not in {p["slug"] for p in published}:
+        raise SystemExit(f"{c['slug']} hub {c['hub']} has no page")
+for c in published:
     pg = SRC / "pages" / f"{c['slug']}.html"
     if not pg.exists(): raise SystemExit(f"no city page for {c['slug']}")
     if c["state"] not in STATES: raise SystemExit(f"unknown state for {c['slug']}")
     if f"City guide · {c['name']}, {STATES[c['state']]}" not in pg.read_text(): raise SystemExit(f"{c['slug']} page does not name {STATES[c['state']]}")
+for c in folded:
+    if c["state"] not in STATES: raise SystemExit(f"unknown state for {c['slug']}")
 city_pages = {p.stem for p in (SRC / "pages").glob("*.html") if '"article"' in p.read_text()[:600] and "City guide ·" in p.read_text()}
-if city_pages != {c["slug"] for c in cities}:
-    raise SystemExit(f"city pages and map data differ: {sorted(city_pages ^ {c['slug'] for c in cities})}")
+if city_pages != {c["slug"] for c in published}:
+    raise SystemExit(f"city pages and map data differ: {sorted(city_pages ^ {c['slug'] for c in published})}")
 cities = sorted(cities, key=lambda c: c["name"])
 _ov = [c for c in cities if c.get("coord_note")]
 OVN = "".join(" " + c["coord_note"] for c in _ov)
 # Label priority when labels would collide: the order of the home page's City guides list (largest cities first).
 import re
 home = (SRC / "pages" / "index.html").read_text()
-order = re.findall(r'<li><a href="/([a-z-]+)/">', home[home.index('id="cities"'):])
+order = re.findall(r'<li><a href="/(?:[a-z0-9-]+/#)?([a-z0-9-]+)/?"', home[home.index('id="cities"'):])
 pri = {slug: i for i, slug in enumerate(order)}
 def gap(c):  # distance to the nearest other city, in viewBox units; labels show once this is wide enough on screen
     return min(math.hypot(c["x"] - o["x"], c["y"] - o["y"]) for o in cities if o is not c)
@@ -372,13 +382,13 @@ for c in cities:
     name = e(c["name"])
     _pri = pri[c["slug"]]
     _lbl = name + ", " + c["state"] if c["name"] in dup_names else name
-    dots.append(f'<a href="/{c["slug"]}/" aria-label="{name}, {STATES[c["state"]]} city guide"><title>{name}, {c["state"]}</title>'
+    dots.append(f'<a href="{page_href(c)}" aria-label="{name}, {STATES[c["state"]]} city guide"><title>{name}, {c["state"]}</title>'
                 f'<circle class="hit" cx="{f(c["x"])}" cy="{f(c["y"])}" r="4"/>'
                 f'<circle class="dot" cx="{f(c["x"])}" cy="{f(c["y"])}" r="2.5"/>'
                 f'<text class="lbl" data-x="{f(c["x"])}" data-y="{f(c["y"])}" data-gap="{f(gap(c))}" data-pri="{_pri}" style="display:none">{_lbl}</text></a>')
 _list_id = lambda st: STATES[st].lower().replace(" ", "-")
 items = "\n".join(f'<h3 id="list-{_list_id(st)}">{STATES[st]}</h3>\n<ul class="city-list">\n'
-                  + "\n".join(f'<li><a href="/{c["slug"]}/">{e(c["name"])}, {STATES[st]}</a></li>' for c in cities if c["state"] == st)
+                  + "\n".join(f'<li><a href="{page_href(c)}">{e(c["name"])}, {STATES[st]}</a></li>' for c in cities if c["state"] == st)
                   + "\n</ul>" for st in used)
 lede_n = and_list([f"{count(st)} in {STATES[st]}" for st in used])
 plural = lambda n, one, many: f"{n} {one if n == 1 else many}"

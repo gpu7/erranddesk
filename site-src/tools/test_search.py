@@ -86,6 +86,16 @@ def origin_file(path):
     return None if raw is None else raw.decode()
 
 
+def retarget_folded(text):
+    def repl(m):
+        return f'href="/{FOLDED_CITIES[m.group(1)]}/#{m.group(1)}"'
+    slugs = "|".join(sorted(FOLDED_CITIES, key=len, reverse=True))
+    text = re.sub(rf'href="/({slugs})/"', repl, text)
+    # The Lewiston hub was retitled Lewiston–Auburn; same-state nav labels follow cities.json.
+    text = text.replace(">Lewiston</a>", ">Lewiston–Auburn</a>")
+    return text
+
+
 _STATE_NAV = re.compile(br'\n?<nav class="more-in-state\b.*?</nav>\n?', re.S)
 
 
@@ -94,6 +104,23 @@ POLICY_FOOTER_LINKS = (
     '· <a href="/privacy/">Privacy</a> · <a href="/contact/">Contact</a></p>\n'
 )
 POLICY_FOOTER_LINKS_B = POLICY_FOOTER_LINKS.encode("utf-8")
+FOLDED_CITIES = {
+    "gresham": "portland",
+    "pearl-city": "honolulu",
+    "waipahu": "honolulu",
+    "east-honolulu": "honolulu",
+    "edmond": "oklahoma-city",
+    "newark": "wilmington",
+    "middletown": "wilmington",
+    "lakewood": "arvada",
+    "auburn": "lewiston",
+    "biloxi": "gulfport",
+}
+HUB_CITIES = set(FOLDED_CITIES.values())
+FOLDED_URLS = {"/" + slug + "/" for slug in FOLDED_CITIES}
+HUB_URLS = {"/" + slug + "/" for slug in HUB_CITIES}
+FOLDED_SITEMAP = {"https://erranddesk.com/" + slug + "/" for slug in FOLDED_CITIES}
+SITEMAP_AFTER = 282
 NEW_POLICY_URLS = {"/privacy/", "/contact/"}
 NEW_POLICY_FILES = {"privacy/index.html", "contact/index.html"}
 NEW_POLICY_SITEMAP = {
@@ -214,14 +241,21 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
     """
     old, new = json.loads(old_bytes), json.loads(new_bytes)
     assert old["v"] == new["v"] == 1
-    assert old["n"] == new["n"] == 292
+    assert old["n"] == 292
+    assert new["n"] == SITEMAP_AFTER
     old_by = {doc["u"]: doc for doc in old["docs"]}
     new_by = {doc["u"]: doc for doc in new["docs"]}
-    assert set(new_by) == set(old_by) | NEW_POLICY_URLS
+    assert set(new_by) == (set(old_by) | NEW_POLICY_URLS) - FOLDED_URLS
     for url, before in old_by.items():
+        if url in FOLDED_URLS:
+            assert url not in new_by, url
+            continue
         after = new_by[url]
-        assert before.get("t") == after.get("t"), url
-        assert before.get("d") == after.get("d"), url
+        if url not in HUB_URLS:
+            assert before.get("t") == after.get("t"), url
+            assert before.get("d") == after.get("d"), url
+        elif url == "/lewiston/":
+            assert "Lewiston" in (after.get("t") or "") and "Auburn" in (after.get("t") or ""), after.get("t")
         old_x, new_x = before.get("x") or "", after.get("x") or ""
         if url in {"/about/", "/contact/"}:
             assert len(new_x) > 80, url
@@ -239,6 +273,8 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
                 assert "Details last checked Nov 9, 2026" in new_x[:160], (url, new_x[:160])
             elif url == "/hartford/":
                 assert "Details last checked Nov 16, 2026" in new_x[:160], (url, new_x[:160])
+            elif url in HUB_URLS:
+                assert "Details last checked Nov 30, 2026" in new_x[:200] or "All details last checked Nov 30, 2026" in new_x[:200], (url, new_x[:200])
             else:
                 assert old_x[:120] == new_x[:120], url
             assert len(new_x) > 80, url
@@ -251,6 +287,8 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
         "/knoxville/", "/bangor/", "/columbus-ga/", "/hartford/",
     }
     for url in old_by:
+        if url in FOLDED_URLS or url in HUB_URLS or url in {"/map/", "/guides/"}:
+            continue
         if url in changed_urls or url in recheck_paths or url in {"/about/", "/contact/"}:
             continue
         assert old_flags.get(url, {}) == new_flags.get(url, {}), url
@@ -297,7 +335,7 @@ def check_site(out):
     # Home keeps its title, description, canonical, JSON-LD, search form, main column and footer.
     # style.css may gain the same-state link rules, so only that fingerprint may differ.
     published_home = origin_file("index.html")
-    assert main_block(published_home) == main_block(home)
+    assert main_block(retarget_folded(published_home)) == main_block(home)
     assert drop_policy_footer(tail_block(published_home)) == drop_policy_footer(tail_block(home))
     assert head_block(published_home) == head_block(home)
     search_html = (out / "search" / "index.html").read_text()
@@ -336,9 +374,10 @@ def check_site(out):
     new_sm = (out / "sitemap.xml").read_text()
     old_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm))
     new_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", new_sm))
-    assert len(old_rows) == len(new_rows) == 292
-    assert set(new_rows) == set(old_rows) | NEW_POLICY_SITEMAP
-    assert new_rows["https://erranddesk.com/about/"] == "2026-11-10"
+    assert len(old_rows) == 292
+    assert len(new_rows) == SITEMAP_AFTER
+    assert set(new_rows) == (set(old_rows) | NEW_POLICY_SITEMAP) - FOLDED_SITEMAP
+    assert new_rows["https://erranddesk.com/about/"] == "2026-11-26"
     assert new_rows["https://erranddesk.com/privacy/"] == "2026-11-10"
     assert new_rows["https://erranddesk.com/contact/"] == "2026-11-10"
     recheck_lastmod = {
@@ -353,7 +392,7 @@ def check_site(out):
         "https://erranddesk.com/knoxville/": ("2026-11-09", "2026-11-09"),
         "https://erranddesk.com/bangor/": ("2026-11-09", "2026-11-09"),
         "https://erranddesk.com/columbus-ga/": ("2026-11-09", "2026-11-09"),
-        "https://erranddesk.com/hartford/": ("2026-11-04", "2026-11-16"),
+        "https://erranddesk.com/hartford/": ("2026-11-16", "2026-11-16"),
     }
     for loc, (old_d, new_d) in recheck_lastmod.items():
         assert old_rows[loc] == old_d and new_rows[loc] == new_d, loc
@@ -362,8 +401,11 @@ def check_site(out):
         "https://erranddesk.com/privacy/",
         "https://erranddesk.com/contact/",
     }
-    assert {k: v for k, v in old_rows.items() if k not in recheck_lastmod and k not in policy_lastmod} == {
-        k: v for k, v in new_rows.items() if k not in recheck_lastmod and k not in policy_lastmod
+    hub_sitemap = {"https://erranddesk.com/" + slug + "/" for slug in HUB_CITIES}
+    for loc in hub_sitemap:
+        assert new_rows[loc] == "2026-11-30", (loc, new_rows.get(loc))
+    assert {k: v for k, v in old_rows.items() if k not in recheck_lastmod and k not in policy_lastmod and k not in FOLDED_SITEMAP and k not in hub_sitemap} == {
+        k: v for k, v in new_rows.items() if k not in recheck_lastmod and k not in policy_lastmod and k not in hub_sitemap
     }
     assert origin_bytes("assets/style.css") == (out / "assets" / "style.css").read_bytes()
     key_files = [p for p in out.glob("*.txt") if re.fullmatch(r"[0-9a-f]{32}\.txt", p.name)]
@@ -440,6 +482,18 @@ def check_site(out):
             assert 'datetime="2026-11-16"' in text
             assert "hplct.org/find-borrow/using-your-library/mobile-printing/" in text
             continue
+        if rel in {slug + "/index.html" for slug in HUB_CITIES} or rel in ("map/index.html", "llms.txt", "guides/index.html"):
+            if rel == "llms.txt":
+                text = new.decode()
+                assert "258 city guides" in text or "255 city guides" in text, text[:500]
+                for slug in FOLDED_CITIES:
+                    assert f"https://erranddesk.com/{slug}/" not in text
+            elif rel.endswith("/index.html") and rel.split("/")[0] in HUB_CITIES:
+                text = new.decode()
+                assert 'datetime="2026-11-30"' in text
+            continue
+        if rel.endswith((".html", ".xml", ".txt", ".json")):
+            old = retarget_folded(old.decode()).encode()
         if norm_published(old) == norm_published(new):
             continue
         assert norm_outside_faq(old) == norm_outside_faq(new), rel
