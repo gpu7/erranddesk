@@ -69,6 +69,18 @@ class Graph:
         picked.sort(key=lambda item: (item["name"].lower(), item["slug"]))
         return picked
 
+
+    def page_href(self, city):
+        """Published URL for a city. Folded satellites point at a section on the hub page."""
+        hub = city.get("hub")
+        if hub:
+            if hub not in self.by_slug:
+                raise ValueError(f"unknown hub {hub} for {city['slug']}")
+            if self.by_slug[hub].get("hub"):
+                raise ValueError(f"hub {hub} is itself folded")
+            return "/" + hub + "/#" + city["slug"]
+        return "/" + city["slug"] + "/"
+
     def label(self, city):
         """Anchor text. A name used in more than one state keeps the state."""
         if city["name"] in self.dup_names:
@@ -92,7 +104,7 @@ class Graph:
         if siblings:
             lines.append("<ul>")
             for other in siblings:
-                href = "/" + other["slug"] + "/"
+                href = self.page_href(other)
                 text = html.escape(self.label(other))
                 lines.append(f'<li><a href="{href}">{text}</a></li>')
             lines.append("</ul>")

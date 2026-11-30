@@ -2,7 +2,7 @@
 
 > Plain, sourced answers for everyday US paperwork errands: where to go, what it costs, and what to ask before you drive over. Every price links to its source and has a "last checked" date. Errand Desk is independent and is not affiliated with any government agency or with the businesses it lists.
 
-Errand Desk has 20 topic guides and 265 city guides covering 50 states.
+Errand Desk has 20 topic guides and 255 city guides covering 50 states.
 
 ## Root URL
 
@@ -68,7 +68,6 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 - [Fort Collins](https://erranddesk.com/fort-collins/)
 - [Grand Junction](https://erranddesk.com/grand-junction/)
 - [Greeley](https://erranddesk.com/greeley/)
-- [Lakewood](https://erranddesk.com/lakewood/)
 - [Littleton](https://erranddesk.com/littleton/)
 - [Longmont](https://erranddesk.com/longmont/)
 - [Loveland](https://erranddesk.com/loveland/)
@@ -176,7 +175,6 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 ### Oregon
 
 - [Eugene](https://erranddesk.com/eugene/)
-- [Gresham](https://erranddesk.com/gresham/)
 - [Hillsboro](https://erranddesk.com/hillsboro/)
 - [Portland](https://erranddesk.com/portland/)
 - [Salem](https://erranddesk.com/salem/)
@@ -192,7 +190,6 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 ### Oklahoma
 
 - [Broken Arrow](https://erranddesk.com/broken-arrow/)
-- [Edmond](https://erranddesk.com/edmond/)
 - [Norman](https://erranddesk.com/norman/)
 - [Oklahoma City](https://erranddesk.com/oklahoma-city/)
 - [Tulsa](https://erranddesk.com/tulsa/)
@@ -263,7 +260,6 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 
 ### Mississippi
 
-- [Biloxi](https://erranddesk.com/biloxi/)
 - [Gulfport](https://erranddesk.com/gulfport/)
 - [Hattiesburg](https://erranddesk.com/hattiesburg/)
 - [Jackson](https://erranddesk.com/jackson/)
@@ -384,9 +380,7 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 ### Delaware
 
 - [Dover](https://erranddesk.com/dover/)
-- [Middletown](https://erranddesk.com/middletown/)
 - [Milford](https://erranddesk.com/milford/)
-- [Newark](https://erranddesk.com/newark/)
 - [Wilmington](https://erranddesk.com/wilmington/)
 
 ### New Jersey
@@ -447,9 +441,8 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 
 ### Maine
 
-- [Auburn](https://erranddesk.com/auburn/)
 - [Bangor](https://erranddesk.com/bangor/)
-- [Lewiston](https://erranddesk.com/lewiston/)
+- [Lewiston–Auburn](https://erranddesk.com/lewiston/)
 - [Portland](https://erranddesk.com/portland-me/)
 - [South Portland](https://erranddesk.com/south-portland/)
 
@@ -463,11 +456,8 @@ Each city guide says where to print, notarize, apply for a passport and get cert
 
 ### Hawaii
 
-- [East Honolulu](https://erranddesk.com/east-honolulu/)
 - [Hilo](https://erranddesk.com/hilo/)
 - [Honolulu](https://erranddesk.com/honolulu/)
-- [Pearl City](https://erranddesk.com/pearl-city/)
-- [Waipahu](https://erranddesk.com/waipahu/)
 
 ## Not covered / disclaimer
 

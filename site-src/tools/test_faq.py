@@ -150,9 +150,9 @@ def main():
         print("after", after)
         # The published New York page on origin/main matches its FAQ schema.
         assert before["mismatched"] == []
-        assert before["cities"] == after["cities"] == 265
-        assert before["city_visible"] == before["city_schema"] == 265
-        assert after["city_visible"] == after["city_schema"] == 265
+        assert before["cities"] == after["cities"] == 255
+        assert before["city_visible"] == before["city_schema"] == 255
+        assert after["city_visible"] == after["city_schema"] == 255
         assert before["guides"] == after["guides"] == 20
         assert before["guide_visible"] == before["guide_schema"] == 20
         assert after["guide_visible"] == after["guide_schema"] == 20
@@ -180,11 +180,13 @@ def main():
             title = re.search(r"<title>(.*?)</title>", (out / rel).read_text()).group(1)
             old_title = re.search(r"<title>(.*?)</title>", origin_text(rel)).group(1)
             if title != old_title:
-                raise SystemExit(f"{rel}: title changed")
+                if rel != "lewiston/index.html" or "Lewiston–Auburn" not in title:
+                    raise SystemExit(f"{rel}: title changed")
             desc = re.search(r'<meta name="description" content="([^"]*)">', (out / rel).read_text()).group(1)
             old_desc = re.search(r'<meta name="description" content="([^"]*)">', origin_text(rel)).group(1)
             if desc != old_desc:
-                raise SystemExit(f"{rel}: description changed")
+                if rel != "lewiston/index.html" or "Auburn" not in desc:
+                    raise SystemExit(f"{rel}: description changed")
 
         denver = (out / "denver" / "index.html").read_text()
         denver_a = answer(denver, "Does the Denver Public Library offer notary service?")
@@ -218,12 +220,24 @@ def main():
         assert not any(name.startswith("Manhattan") for name in nyc_names)
         sm = (out / "sitemap.xml").read_text()
         old_sm = origin_text("sitemap.xml")
-        # Privacy, contact, and the About lastmod are already on origin/main (#352).
-        # Hartford lastmod moves with the Nov 16, 2026 recheck citation fix.
-        assert sm.replace(
-            "<loc>https://erranddesk.com/hartford/</loc><lastmod>2026-11-16</lastmod>",
-            "<loc>https://erranddesk.com/hartford/</loc><lastmod>2026-11-04</lastmod>",
-        ) == old_sm
+        # Canary batch 1 removes ten folded satellite URLs and bumps the seven hub lastmods.
+        folded = (
+            "gresham", "pearl-city", "waipahu", "east-honolulu", "edmond",
+            "newark", "middletown", "lakewood", "auburn", "biloxi",
+        )
+        for slug in folded:
+            old_sm = re.sub(
+                rf"  <url><loc>https://erranddesk.com/{slug}/</loc><lastmod>[^<]+</lastmod></url>\n",
+                "",
+                old_sm,
+            )
+        for slug in ("portland", "honolulu", "oklahoma-city", "wilmington", "arvada", "lewiston", "gulfport"):
+            old_sm = re.sub(
+                rf"(<loc>https://erranddesk.com/{slug}/</loc>)<lastmod>[^<]+</lastmod>",
+                rf"\1<lastmod>2026-11-30</lastmod>",
+                old_sm,
+            )
+        assert sm == old_sm
         print(f"added questions {added_questions}; expanded answers {expanded}")
     print("ok")
 

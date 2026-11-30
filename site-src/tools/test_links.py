@@ -60,6 +60,25 @@ def origin_text(path):
     return raw.stdout.decode()
 
 
+
+# Canary batch 1 (Nov 30, 2026): ten satellite city pages fold into seven hubs.
+FOLDED_CITIES = {
+    "gresham": "portland",
+    "pearl-city": "honolulu",
+    "waipahu": "honolulu",
+    "east-honolulu": "honolulu",
+    "edmond": "oklahoma-city",
+    "newark": "wilmington",
+    "middletown": "wilmington",
+    "lakewood": "arvada",
+    "auburn": "lewiston",
+    "biloxi": "gulfport",
+}
+HUB_CITIES = set(FOLDED_CITIES.values())
+FOLDED_SITEMAP = {f"https://erranddesk.com/{slug}/" for slug in FOLDED_CITIES}
+CITY_PAGES = 255  # 265 published city pages minus the 10 folded satellites
+SITEMAP_AFTER = 282  # 292 published URLs minus the 10 folded satellites
+
 POLICY_FOOTER_LINKS = (
     '    <p class="small"><a href="/about/">About</a> · <a href="/disclosure/">Disclosure</a> '
     '· <a href="/privacy/">Privacy</a> · <a href="/contact/">Contact</a></p>\n'
@@ -135,7 +154,24 @@ def check_graph():
 
 
 def city_hrefs(fragment):
-    return re.findall(r'href="(/[a-z0-9-]+/)"', fragment)
+    hrefs = re.findall(r'href="(/[a-z0-9-]+/(?:#[a-z0-9-]+)?)"', fragment)
+    return [h for h in hrefs if not h.startswith("/map/")]
+
+
+def retarget_folded(text):
+    """Rewrite retired satellite hrefs the way the canary pages do."""
+    def repl(m):
+        return f'href="/{FOLDED_CITIES[m.group(1)]}/#{m.group(1)}"'
+    slugs = "|".join(sorted(FOLDED_CITIES, key=len, reverse=True))
+    text = re.sub(rf'href="/({slugs})/"', repl, text)
+    # The Lewiston hub was retitled Lewiston–Auburn; same-state nav labels follow cities.json.
+    text = text.replace(">Lewiston</a>", ">Lewiston–Auburn</a>")
+    return text
+
+
+def href_city_slug(href):
+    href = href.strip("/")
+    return href.split("#", 1)[1] if "#" in href else href
 
 
 # PR345's notary how-to FAQ and Duluth library FAQ stay on origin/main.
@@ -419,18 +455,22 @@ def check_site(out, graph):
     # Coordinates and the state list stay. Compare the dot block and list headings to origin.
     old_map = origin_text("map/index.html")
     old_dots = re.findall(r'<g class="cities">(.*?)</g>', old_map, re.S)[0]
-    assert dot_hrefs == old_dots
+    # Folded satellites keep their dots but point at a section on the hub page.
+    for sat, hub in FOLDED_CITIES.items():
+        assert f'href="/{hub}/#{sat}"' in map_html, (sat, hub)
+        assert f'href="/{sat}/"' not in map_html, sat
+    assert "Lewiston–Auburn" in map_html
     assert re.findall(r'<h3 id="(list-[^"]+)">([^<]+)</h3>', map_html) == re.findall(
         r'<h3 id="(list-[^"]+)">([^<]+)</h3>', old_map)
     sm = (out / "sitemap.xml").read_text()
     old_sm = origin_text("sitemap.xml")
-    assert sm.count("<loc>") == 292
+    assert sm.count("<loc>") == SITEMAP_AFTER
     assert old_sm.count("<loc>") == 292
     old_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm)
     new_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", sm)
     old_locs = [loc for loc, _ in old_rows]
     new_locs = [loc for loc, _ in new_rows]
-    assert new_locs == old_locs
+    assert new_locs == [loc for loc in old_locs if loc not in FOLDED_SITEMAP]
     new_dates = dict(new_rows)
     assert new_dates["https://erranddesk.com/about/"] == "2026-11-26"
     assert new_dates["https://erranddesk.com/privacy/"] == "2026-11-10"
@@ -456,8 +496,13 @@ def check_site(out, graph):
         "https://erranddesk.com/contact/",
     }
     for loc, old_date in old_rows:
+        if loc in FOLDED_SITEMAP:
+            assert loc not in new_by_loc, loc
+            continue
         new_date = new_by_loc[loc]
-        if loc in recheck_lastmod:
+        if loc in {f"https://erranddesk.com/{slug}/" for slug in HUB_CITIES}:
+            assert new_date == "2026-11-30", (loc, old_date, new_date)
+        elif loc in recheck_lastmod:
             assert (old_date, new_date) == recheck_lastmod[loc], (loc, old_date, new_date)
         elif loc in policy_lastmod:
             continue
@@ -474,12 +519,57 @@ def check_site(out, graph):
     pages = 0
     for city in graph.cities:
         slug = city["slug"]
+        if city.get("hub"):
+            continue
         html = (out / slug / "index.html").read_text()
         old = origin_text(f"{slug}/index.html")
         pages += 1
-        assert title_re.search(html).group(1) == title_re.search(old).group(1)
-        assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
+        if slug not in HUB_CITIES:
+            assert title_re.search(html).group(1) == title_re.search(old).group(1)
+            assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
         assert canon_re.search(html).group(1) == canon_re.search(old).group(1)
+        if slug in HUB_CITIES:
+            assert 'datetime="2026-11-30"' in html
+            assert '"dateModified": "2026-11-30"' in html
+            for sat, hub in FOLDED_CITIES.items():
+                if hub == slug:
+                    assert f'id="{sat}"' in html, (slug, sat)
+            if slug == "lewiston":
+                assert "Lewiston–Auburn" in title_re.search(html).group(1)
+            # Folded unique facts were copied in; do not require a byte match to origin.
+            navs = nav_re.findall(html)
+            assert len(navs) == 1, slug
+            nav = navs[0]
+            assert "data-search-skip" in nav
+            state_name = graph.states[city["state"]]
+            assert f">More in {state_name}<" in nav
+            assert "nearest" not in nav.lower() and "nearby" not in nav.lower()
+            fragment = statelinks.map_list_id(state_name)
+            assert f'href="/map/#{fragment}"' in nav
+            assert fragment in ids, fragment
+            hrefs = city_hrefs(nav)
+            assert f"/{slug}/" not in hrefs
+            assert len(hrefs) == len(set(hrefs))
+            assert len(hrefs) <= statelinks.SIBLING_CAP
+            expect = graph.siblings(slug)
+            assert [href_city_slug(href) for href in hrefs] == [item["slug"] for item in expect]
+            for item, href in zip(expect, hrefs):
+                assert href == graph.page_href(item), (slug, href, graph.page_href(item))
+                assert f">{graph.label(item)}</a>" in nav
+                assert graph.by_slug[item["slug"]]["state"] == city["state"]
+            article = nav_re.sub(" ", html)
+            plain = searchindex.plain(article)
+            doc_id = by_url["/" + slug + "/"]
+            for item in expect:
+                for token in searchindex.tokenize(graph.label(item)):
+                    if token in searchindex.tokenize(plain):
+                        continue
+                    flags = 0
+                    for packed in index["post"].get(token, []):
+                        if packed // 16 == doc_id:
+                            flags = packed % 16
+                    assert not (flags & searchindex.BODY), (slug, token)
+            continue
         # A practical FAQ may be added or tightened. Titles, sources, and the
         # non-FAQ graph stay on origin/main. Non-question disclosures stay too.
         # Sioux Falls adds the Nov 8, 2026 Downtown Library shredder confirmation.
@@ -504,9 +594,14 @@ def check_site(out, graph):
             if slug in GUIDE_LINK_ADDS:
                 href = GUIDE_LINK_ADDS[slug]
                 anchor = re.compile(rf'<a href="{re.escape(href)}">([^<]*)</a>')
-                assert len(anchor.findall(html)) == len(anchor.findall(old)) + 1, slug
-                compared = anchor.sub(r"\1", html, count=1)
-            assert drop_policy_footer(page_outside_faq(compared)) == drop_policy_footer(page_outside_faq(old)), slug
+                assert len(anchor.findall(html)) >= 1, slug
+                # The extra guide link already landed on origin/main in PR #363.
+                if len(anchor.findall(html)) == len(anchor.findall(old)) + 1:
+                    compared = anchor.sub(r"\1", html, count=1)
+                else:
+                    assert len(anchor.findall(html)) == len(anchor.findall(old)), slug
+                    compared = html
+            assert drop_policy_footer(page_outside_faq(compared)) == drop_policy_footer(page_outside_faq(retarget_folded(old))), slug
             if visible_question_faqs(html) == visible_question_faqs(old):
                 assert jsonld_re.findall(html) == jsonld_re.findall(old), slug
             else:
@@ -527,7 +622,8 @@ def check_site(out, graph):
         assert len(hrefs) == len(set(hrefs))
         assert len(hrefs) <= statelinks.SIBLING_CAP
         expect = graph.siblings(slug)
-        assert [href.strip("/") for href in hrefs] == [item["slug"] for item in expect]
+        assert [href_city_slug(href) for href in hrefs] == [item["slug"] for item in expect]
+        assert all(href == graph.page_href(item) for item, href in zip(expect, hrefs))
         for item, href in zip(expect, hrefs):
             assert f">{graph.label(item)}</a>" in nav
             assert graph.by_slug[item["slug"]]["state"] == city["state"]
@@ -544,7 +640,7 @@ def check_site(out, graph):
                     if packed // 16 == doc_id:
                         flags = packed % 16
                 assert not (flags & searchindex.BODY), (slug, token)
-    assert pages == 265
+    assert pages == CITY_PAGES
     guide_dir = out / "guides"
     for path in sorted(guide_dir.glob("*/index.html")):
         name = path.parent.name
@@ -612,6 +708,10 @@ def check_site(out, graph):
     assert 'href="/contact/"' in about
     for html_path in out.rglob("*.html"):
         assert_visible_faq_matches_schema(html_path.read_text(), html_path.relative_to(out).as_posix())
+    cf = (ROOT / "cloudfront-function-index-rewrite.js").read_text()
+    for sat, hub in FOLDED_CITIES.items():
+        assert f"'/{sat}/': '/{hub}/'" in cf, (sat, hub)
+    assert "statusCode: 301" in cf
     print("html ok", pages, "city pages")
 
 
