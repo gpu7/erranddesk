@@ -237,6 +237,13 @@ def main():
                 rf"\1<lastmod>2026-11-30</lastmod>",
                 old_sm,
             )
+        # The Dec 3 complaint-scan sections change four guides and bump only their lastmods.
+        for slug in ("certified-copies", "money-orders", "library-printing", "apostille"):
+            old_sm = re.sub(
+                rf"(<loc>https://erranddesk.com/guides/{slug}/</loc>)<lastmod>[^<]+</lastmod>",
+                rf"\1<lastmod>2026-12-03</lastmod>",
+                old_sm,
+            )
         assert sm == old_sm
         print(f"added questions {added_questions}; expanded answers {expanded}")
     print("ok")
