@@ -3,8 +3,11 @@
 // Event: VIEWER REQUEST on the distribution's Default (*) behavior.
 // 1) Redirects retired city URLs (and www) to the hub page with a 301, keeping the query string.
 // 2) Redirects www.erranddesk.com -> https://erranddesk.com (301), keeping path and query string.
-// 3) Serves folder URLs from S3: "/guides/fax-prices/" -> "/guides/fax-prices/index.html",
-//    and "/guides/fax-prices" (no dot, no trailing slash) -> "/guides/fax-prices/index.html".
+// 3) Redirects duplicate folder URLs to the canonical trailing-slash URL with one 301, keeping the query string:
+//    "/guides/fax-prices/index.html" -> "/guides/fax-prices/" and "/guides/fax-prices" -> "/guides/fax-prices/".
+//    A www request for a non-canonical path goes straight to the canonical apex URL in one hop.
+// 4) Serves folder URLs from S3: "/guides/fax-prices/" -> "/guides/fax-prices/index.html".
+//    Files with a dot in the last segment (assets, sitemap.xml, robots.txt) are passed through untouched.
 const APEX = 'erranddesk.com';
 
 const PATH_REDIRECTS = {
@@ -46,32 +49,44 @@ function buildQuery(qs) {
   return parts.length ? '?' + parts.join('&') : '';
 }
 
+// Returns the canonical URL path: a trailing slash on folder URLs and no "index.html" suffix.
+// Paths whose last segment has a dot (files) are returned unchanged.
+function canonicalPath(uri) {
+  if (uri.endsWith('/index.html')) {
+    return uri.substring(0, uri.length - 'index.html'.length);
+  }
+  if (!uri.endsWith('/') && !uri.split('/').pop().includes('.')) {
+    return uri + '/';
+  }
+  return uri;
+}
+
+function permanent(location) {
+  return {
+    statusCode: 301,
+    statusDescription: 'Moved Permanently',
+    headers: { location: { value: location } }
+  };
+}
+
 function handler(event) {
   const request = event.request;
   const host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
+  const query = buildQuery(request.querystring);
 
   const dest = PATH_REDIRECTS[redirectKey(request.uri)];
   if (dest) {
-    return {
-      statusCode: 301,
-      statusDescription: 'Moved Permanently',
-      headers: { location: { value: 'https://' + APEX + dest + buildQuery(request.querystring) } }
-    };
+    return permanent('https://' + APEX + dest + query);
   }
 
-  if (host === 'www.' + APEX) {
-    return {
-      statusCode: 301,
-      statusDescription: 'Moved Permanently',
-      headers: { location: { value: 'https://' + APEX + request.uri + buildQuery(request.querystring) } }
-    };
+  const canonical = canonicalPath(request.uri);
+  if (host === 'www.' + APEX || canonical !== request.uri) {
+    return permanent('https://' + APEX + canonical + query);
   }
 
-  const uri = request.uri;
-  if (uri.endsWith('/')) {
-    request.uri = uri + 'index.html';
-  } else if (!uri.split('/').pop().includes('.')) {
-    request.uri = uri + '/index.html';
+  // canonical === request.uri here: either a folder URL ending in "/" or a file.
+  if (request.uri.endsWith('/')) {
+    request.uri = request.uri + 'index.html';
   }
   return request;
 }
