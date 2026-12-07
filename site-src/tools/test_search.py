@@ -11,7 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "site-src"))
+sys.path.insert(0, str(ROOT / "site-src" / "tools"))
 import searchindex  # noqa: E402
+import test_links  # noqa: E402
 
 JS = ROOT / "site-src" / "src" / "assets" / "search.js"
 BUILD = ROOT / "site-src" / "build.py"
@@ -241,7 +243,7 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
     """
     old, new = json.loads(old_bytes), json.loads(new_bytes)
     assert old["v"] == new["v"] == 1
-    assert old["n"] == 292
+    assert old["n"] == SITEMAP_AFTER
     assert new["n"] == SITEMAP_AFTER
     old_by = {doc["u"]: doc for doc in old["docs"]}
     new_by = {doc["u"]: doc for doc in new["docs"]}
@@ -374,7 +376,7 @@ def check_site(out):
     new_sm = (out / "sitemap.xml").read_text()
     old_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm))
     new_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", new_sm))
-    assert len(old_rows) == 292
+    assert len(old_rows) == SITEMAP_AFTER
     assert len(new_rows) == SITEMAP_AFTER
     assert set(new_rows) == (set(old_rows) | NEW_POLICY_SITEMAP) - FOLDED_SITEMAP
     assert new_rows["https://erranddesk.com/about/"] == "2026-11-26"
@@ -468,6 +470,9 @@ def check_site(out):
         }:
             text = new.decode()
             assert 'datetime="2026-11-09"' in text
+            if rel == "phoenix/index.html":
+                assert '<a href="/guides/background-checks/">fingerprinting</a>' in text
+                assert '<a href="/guides/background-checks/">fingerprinting</a>' not in old.decode()
             if rel == "knoxville/index.html":
                 assert "no longer notarizes documents" in text
             elif rel == "bangor/index.html":
@@ -494,6 +499,9 @@ def check_site(out):
             continue
         if rel.endswith((".html", ".xml", ".txt", ".json")):
             old = retarget_folded(old.decode()).encode()
+        parts = rel.split("/")
+        if len(parts) == 2 and parts[1] == "index.html" and parts[0] in test_links.GUIDE_LINK_ADDS:
+            new = test_links.undo_weekly_guide_link(parts[0], new.decode(), old.decode()).encode()
         if norm_published(old) == norm_published(new):
             continue
         assert norm_outside_faq(old) == norm_outside_faq(new), rel
