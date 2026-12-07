@@ -7,6 +7,7 @@ From the repo root:
 Builds the site once in a temporary directory. It does not write erranddesk-site/.
 """
 import html as html_mod, json, re, subprocess, sys, tempfile
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -32,8 +33,11 @@ GUIDE_CITIES = {
     "scanning": {"boston", "chicago", "dallas", "denver", "houston", "san-francisco", "seattle"},
     "shredding": {"charlotte"},
 }
-# One new contextual guide link on each of these city pages (Nov 30, 2026).
-# The anchor wraps an existing word, so stripping it restores the previous page.
+# One new contextual guide link on each of these city pages.
+# Nov 30, 2026 links wrap an existing word. Dec 7, 2026 adds ten more:
+# most wrap an existing word; louisville and owensboro insert one sentence
+# beside "e-Apostille", which is not a clean standalone link.
+# Stripping the anchor, or deleting that sentence, restores the previous page.
 GUIDE_LINK_ADDS = {
     "san-antonio": "/guides/photocopies/",
     "hillsboro": "/guides/photocopies/",
@@ -45,12 +49,53 @@ GUIDE_LINK_ADDS = {
     "aurora-il": "/guides/apostille/",
     "duluth": "/guides/apostille/",
     "bloomington": "/guides/apostille/",
+    "providence": "/guides/apostille/",
+    "worcester": "/guides/apostille/",
+    "kansas-city-mo": "/guides/apostille/",
+    "naperville": "/guides/apostille/",
+    "shreveport": "/guides/apostille/",
+    "charleston": "/guides/apostille/",
+    "louisville": "/guides/apostille/",
+    "owensboro": "/guides/apostille/",
+    "hilo": "/guides/fax-prices/",
+    "phoenix": "/guides/background-checks/",
+}
+GUIDE_LINK_INSERTS = {
+    "louisville": ' See our <a href="/guides/apostille/">apostille guide</a>.',
+    "owensboro": ' See our <a href="/guides/apostille/">apostille guide</a>.',
 }
 # These guides name places, but not a city we publish, or only as a street, bank, or mailing address.
 NO_CITY_LINKS = {
     "background-checks", "mobile-notary", "money-orders", "passport-checklist",
     "shipping", "usps-services",
 }
+
+
+def undo_weekly_guide_link(slug, html, old):
+    """Drop this week's new guide link so the page can match origin/main.
+
+    The published page must contain the link. An inserted sentence is removed.
+    A wrapped word is unwrapped only for the anchor tag that origin/main does
+    not already have (the nav can link to the same guide). Links that already
+    landed on origin/main stay in place.
+    """
+    original = html
+    if slug in GUIDE_LINK_INSERTS:
+        snippet = GUIDE_LINK_INSERTS[slug]
+        assert snippet in html, slug
+        html = html.replace(snippet, "", 1)
+    if slug not in GUIDE_LINK_ADDS:
+        return html
+    href = GUIDE_LINK_ADDS[slug]
+    anchor = re.compile(rf'<a href="{re.escape(href)}">[^<]*</a>')
+    assert anchor.search(original), slug
+    added = list((Counter(anchor.findall(html)) - Counter(anchor.findall(old))).elements())
+    if not added:
+        assert anchor.findall(html) == anchor.findall(old), slug
+        return html
+    assert len(added) == 1, (slug, added)
+    inner = re.match(r'<a href="[^"]*">([^<]*)</a>', added[0]).group(1)
+    return html.replace(added[0], inner, 1)
 
 
 def origin_text(path):
@@ -199,6 +244,12 @@ OFFICIAL_HOSTS = {
     "lclsonline.org",
     "duluthlibrary.org",
     "www.denverlibrary.org",
+    # Library-printing sources added Dec 3, 2026.
+    "denverlibrary.org",
+    "askhpl.houstonlibrary.org",
+    "lcls.libcal.com",
+    "www.office.fedex.com",
+    "www.staples.com",
 }
 
 
@@ -307,7 +358,7 @@ def assert_new_guide(html, name, sitemap, index):
     assert len(items) >= 3, name
     ids = {item_id for item_id, _ in items}
     for item_id, body in items:
-        assert "(last checked Nov 6, 2026)" in body, (name, item_id)
+        assert re.search(r"last checked (?:Nov 6|Dec 3), 2026", body), (name, item_id)
         links = re.findall(r'href="(https://[^"]+)"', body)
         assert links, (name, item_id)
         for link in links:
@@ -465,7 +516,7 @@ def check_site(out, graph):
     sm = (out / "sitemap.xml").read_text()
     old_sm = origin_text("sitemap.xml")
     assert sm.count("<loc>") == SITEMAP_AFTER
-    assert old_sm.count("<loc>") == 292
+    assert old_sm.count("<loc>") == SITEMAP_AFTER
     old_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm)
     new_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", sm)
     old_locs = [loc for loc, _ in old_rows]
@@ -580,6 +631,9 @@ def check_site(out, graph):
             assert drop_policy_footer(html) == drop_policy_footer(old)
         elif slug in {"birmingham", "montgomery", "phoenix", "tucson", "mesa", "gilbert", "chandler"}:
             assert_recheck_c1_browser(html, old, slug)
+            if slug == "phoenix":
+                assert '<a href="/guides/background-checks/">fingerprinting</a>' in html
+                assert '<a href="/guides/background-checks/">fingerprinting</a>' not in old
         elif slug in {"knoxville", "bangor", "columbus-ga"}:
             assert_nov9_city_facts(html, old, slug)
         elif slug == "hartford":
@@ -590,17 +644,7 @@ def check_site(out, graph):
             assert "www.hplct.org/using-your-library/wirelessprinting" not in html
             assert re.search(r"<title>(.*?)</title>", html).group(1) == re.search(r"<title>(.*?)</title>", old).group(1)
         else:
-            compared = html
-            if slug in GUIDE_LINK_ADDS:
-                href = GUIDE_LINK_ADDS[slug]
-                anchor = re.compile(rf'<a href="{re.escape(href)}">([^<]*)</a>')
-                assert len(anchor.findall(html)) >= 1, slug
-                # The extra guide link already landed on origin/main in PR #363.
-                if len(anchor.findall(html)) == len(anchor.findall(old)) + 1:
-                    compared = anchor.sub(r"\1", html, count=1)
-                else:
-                    assert len(anchor.findall(html)) == len(anchor.findall(old)), slug
-                    compared = html
+            compared = undo_weekly_guide_link(slug, html, old) if slug in GUIDE_LINK_ADDS else html
             assert drop_policy_footer(page_outside_faq(compared)) == drop_policy_footer(page_outside_faq(retarget_folded(old))), slug
             if visible_question_faqs(html) == visible_question_faqs(old):
                 assert jsonld_re.findall(html) == jsonld_re.findall(old), slug
