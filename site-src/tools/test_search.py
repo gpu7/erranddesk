@@ -275,6 +275,8 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
                 assert "Details last checked Nov 16, 2026" in new_x[:160], (url, new_x[:160])
             elif url in HUB_URLS:
                 assert "Details last checked Nov 30, 2026" in new_x[:200] or "All details last checked Nov 30, 2026" in new_x[:200], (url, new_x[:200])
+            elif url == "/guides/certified-copies/":
+                assert new_x.startswith("Guide · Certified copies · Updated Dec 10, 2026"), new_x[:160]
             else:
                 assert old_x[:120] == new_x[:120], url
             assert len(new_x) > 80, url
@@ -403,9 +405,12 @@ def check_site(out):
     }
     hub_sitemap = {"https://erranddesk.com/" + slug + "/" for slug in HUB_CITIES}
     for loc in hub_sitemap:
-        assert new_rows[loc] == "2026-11-30", (loc, new_rows.get(loc))
-    assert {k: v for k, v in old_rows.items() if k not in recheck_lastmod and k not in policy_lastmod and k not in FOLDED_SITEMAP and k not in hub_sitemap} == {
-        k: v for k, v in new_rows.items() if k not in recheck_lastmod and k not in policy_lastmod and k not in hub_sitemap
+        assert new_rows[loc] == "2026-12-07", (loc, new_rows.get(loc))
+    certified_loc = "https://erranddesk.com/guides/certified-copies/"
+    assert old_rows[certified_loc] == "2026-12-03" and new_rows[certified_loc] == "2026-12-10"
+    frozen_lastmod = set(recheck_lastmod) | policy_lastmod | FOLDED_SITEMAP | hub_sitemap | {certified_loc}
+    assert {k: v for k, v in old_rows.items() if k not in frozen_lastmod} == {
+        k: v for k, v in new_rows.items() if k not in frozen_lastmod
     }
     assert origin_bytes("assets/style.css") == (out / "assets" / "style.css").read_bytes()
     key_files = [p for p in out.glob("*.txt") if re.fullmatch(r"[0-9a-f]{32}\.txt", p.name)]
@@ -482,6 +487,13 @@ def check_site(out):
             assert 'datetime="2026-11-16"' in text
             assert "hplct.org/find-borrow/using-your-library/mobile-printing/" in text
             continue
+        if rel == "guides/certified-copies/index.html":
+            text = new.decode()
+            assert 'id="timing"' in text
+            assert 'datetime="2026-12-10"' in text
+            assert "How long does a birth certificate take?" in text
+            assert re.search(r"<title>(.*?)</title>", text).group(1) == re.search(r"<title>(.*?)</title>", old.decode()).group(1)
+            continue
         if rel in {slug + "/index.html" for slug in HUB_CITIES} or rel in ("map/index.html", "llms.txt", "guides/index.html"):
             if rel == "llms.txt":
                 text = new.decode()
@@ -490,7 +502,7 @@ def check_site(out):
                     assert f"https://erranddesk.com/{slug}/" not in text
             elif rel.endswith("/index.html") and rel.split("/")[0] in HUB_CITIES:
                 text = new.decode()
-                assert 'datetime="2026-11-30"' in text
+                assert 'datetime="2026-12-07"' in text
             continue
         if rel.endswith((".html", ".xml", ".txt", ".json")):
             old = retarget_folded(old.decode()).encode()

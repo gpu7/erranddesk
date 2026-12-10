@@ -501,7 +501,7 @@ def check_site(out, graph):
             continue
         new_date = new_by_loc[loc]
         if loc in {f"https://erranddesk.com/{slug}/" for slug in HUB_CITIES}:
-            assert new_date == "2026-11-30", (loc, old_date, new_date)
+            assert new_date == "2026-12-07", (loc, old_date, new_date)
         elif loc in recheck_lastmod:
             assert (old_date, new_date) == recheck_lastmod[loc], (loc, old_date, new_date)
         elif loc in policy_lastmod:
@@ -529,8 +529,8 @@ def check_site(out, graph):
             assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
         assert canon_re.search(html).group(1) == canon_re.search(old).group(1)
         if slug in HUB_CITIES:
-            assert 'datetime="2026-11-30"' in html
-            assert '"dateModified": "2026-11-30"' in html
+            assert 'datetime="2026-12-07"' in html
+            assert '"dateModified": "2026-12-07"' in html
             for sat, hub in FOLDED_CITIES.items():
                 if hub == slug:
                     assert f'id="{sat}"' in html, (slug, sat)
@@ -659,12 +659,17 @@ def check_site(out, graph):
         assert title_re.search(html).group(1) == title_re.search(old).group(1)
         assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
         assert canon_re.search(html).group(1) == canon_re.search(old).group(1)
-        assert drop_policy_footer(page_outside_faq(html)) == drop_policy_footer(page_outside_faq(old)), name
-        if visible_question_faqs(html) == visible_question_faqs(old):
-            assert jsonld_re.findall(html) == jsonld_re.findall(old), name
+        if name == "certified-copies":
+            assert 'id="timing"' in html
+            assert 'datetime="2026-12-10"' in html
+            assert "How long does a birth certificate take?" in html
         else:
-            assert graph_without_faq(html) == graph_without_faq(old), name
-        assert sources_re.findall(html) == sources_re.findall(old), name
+            assert drop_policy_footer(page_outside_faq(html)) == drop_policy_footer(page_outside_faq(old)), name
+            if visible_question_faqs(html) == visible_question_faqs(old):
+                assert jsonld_re.findall(html) == jsonld_re.findall(old), name
+            else:
+                assert graph_without_faq(html) == graph_without_faq(old), name
+            assert sources_re.findall(html) == sources_re.findall(old), name
         # City links in the guide body, outside the source list.
         body = sources_re.sub(" ", html)
         found = set()
