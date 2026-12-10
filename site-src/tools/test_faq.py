@@ -234,14 +234,20 @@ def main():
         for slug in ("portland", "honolulu", "oklahoma-city", "wilmington", "arvada", "lewiston", "gulfport"):
             old_sm = re.sub(
                 rf"(<loc>https://erranddesk.com/{slug}/</loc>)<lastmod>[^<]+</lastmod>",
-                rf"\1<lastmod>2026-11-30</lastmod>",
+                rf"\1<lastmod>2026-12-07</lastmod>",
                 old_sm,
             )
         # The Dec 3 complaint-scan sections change four guides and bump only their lastmods.
-        for slug in ("certified-copies", "money-orders", "library-printing", "apostille"):
+        # Dec 10 adds processing times on certified-copies and bumps only that lastmod.
+        for slug, day in (
+            ("certified-copies", "2026-12-10"),
+            ("money-orders", "2026-12-03"),
+            ("library-printing", "2026-12-03"),
+            ("apostille", "2026-12-03"),
+        ):
             old_sm = re.sub(
                 rf"(<loc>https://erranddesk.com/guides/{slug}/</loc>)<lastmod>[^<]+</lastmod>",
-                rf"\1<lastmod>2026-12-03</lastmod>",
+                rf"\1<lastmod>{day}</lastmod>",
                 old_sm,
             )
         assert sm == old_sm
