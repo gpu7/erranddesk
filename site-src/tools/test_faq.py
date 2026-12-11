@@ -239,8 +239,10 @@ def main():
             )
         # The Dec 3 complaint-scan sections change four guides and bump only their lastmods.
         # Dec 10 adds processing times on certified-copies and bumps only that lastmod.
+        # Dec 11 adds a late-night printing section on printing-prices and bumps only that lastmod.
         for slug, day in (
             ("certified-copies", "2026-12-10"),
+            ("printing-prices", "2026-12-11"),
             ("money-orders", "2026-12-03"),
             ("library-printing", "2026-12-03"),
             ("apostille", "2026-12-03"),
