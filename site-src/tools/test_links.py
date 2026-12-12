@@ -8,7 +8,6 @@ Builds the site once in a temporary directory. It does not write erranddesk-site
 """
 import html as html_mod, json, re, subprocess, sys, tempfile
 from pathlib import Path
-from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "site-src"))
@@ -24,8 +23,11 @@ GUIDE_CITIES = {
     "certified-copies": {"chicago", "new-york-city"},
     "fax-prices": {"cincinnati", "denver"},
     "free-notary": {"ann-arbor", "columbus"},
+    "in-person-vs-remote-notary": {"cheyenne", "duluth"},
+    "library-printing": {"cheyenne", "denver", "duluth", "houston"},
     "notary-options": {"ann-arbor", "charlotte", "columbus"},
     "one-stop-errands": {"ann-arbor", "columbus", "dallas", "denver"},
+    "passport-acceptance-visit": {"denver", "houston", "austin"},
     "passport-photo-prices": {"charlotte"},
     "photocopies": {"dallas", "denver", "houston", "seattle"},
     "printing-prices": {"chicago", "cincinnati", "dallas", "denver", "houston", "los-angeles", "seattle"},
@@ -76,8 +78,8 @@ FOLDED_CITIES = {
 }
 HUB_CITIES = set(FOLDED_CITIES.values())
 FOLDED_SITEMAP = {f"https://erranddesk.com/{slug}/" for slug in FOLDED_CITIES}
-CITY_PAGES = 255  # 265 published city pages minus the 10 folded satellites
-SITEMAP_AFTER = 282  # 292 published URLs minus the 10 folded satellites
+CITY_PAGES = 255  # 265 graph cities minus the 10 satellites folded into hubs
+SITEMAP_AFTER = 282  # published URLs on origin/main and in a fresh build
 
 POLICY_FOOTER_LINKS = (
     '    <p class="small"><a href="/about/">About</a> · <a href="/disclosure/">Disclosure</a> '
@@ -177,30 +179,6 @@ def href_city_slug(href):
 # PR345's notary how-to FAQ and Duluth library FAQ stay on origin/main.
 # This pass does not rewrite them. Duluth is checked by the assertions below.
 
-# Three new guides. City links are only the places the page actually discusses.
-NEW_GUIDES = {
-    "passport-acceptance-visit": {"denver", "houston", "austin"},
-    "in-person-vs-remote-notary": {"cheyenne", "duluth"},
-    "library-printing": {"cheyenne", "denver", "duluth", "houston"},
-}
-NEW_GUIDE_TITLES = {
-    "passport-acceptance-visit": "Passport Acceptance Visit: What to Expect (2026)",
-    "in-person-vs-remote-notary": "In-Person vs Remote Online Notary (2026)",
-    "library-printing": "Library Printing: What to Bring (2026)",
-}
-OFFICIAL_HOSTS = {
-    "www.usps.com",
-    "houstonlibrary.org",
-    "library.austintexas.gov",
-    "www.nass.org",
-    "www.flsenate.gov",
-    "www.sos.state.tx.us",
-    "notary.cdn.sos.ca.gov",
-    "lclsonline.org",
-    "duluthlibrary.org",
-    "www.denverlibrary.org",
-}
-
 
 def plain_faq(fragment):
     """Same visible-text rules build.py uses for FAQPage JSON-LD."""
@@ -285,45 +263,6 @@ def assert_visible_faq_matches_schema(html, label):
         label_text = plain_faq(question)
         if not label_text.endswith("?") and label_text in names:
             raise SystemExit(f"{label}: non-question disclosure is in FAQPage ({label_text!r})")
-
-
-def assert_new_guide(html, name, sitemap, index):
-    """A new guide is indexable, sourced, and titled like the rest of the site."""
-    title = html_mod.unescape(re.search(r"<title>(.*?)</title>", html).group(1))
-    assert title == NEW_GUIDE_TITLES[name], (name, title)
-    assert len(title) <= 60, (name, len(title), title)
-    canon = f"https://erranddesk.com/guides/{name}/"
-    assert f'<link rel="canonical" href="{canon}">' in html
-    assert "noindex" not in html
-    assert f"<loc>{canon}</loc>" in sitemap
-    urls = {doc["u"] for doc in index["docs"]}
-    assert f"/guides/{name}/" in urls
-    graph = jsonld_graph(html)
-    types = {node.get("@type") for node in graph["@graph"]}
-    assert "Article" in types and "FAQPage" in types, (name, types)
-    sources = re.search(r'<ol class="sources">(.*?)</ol>', html, re.S)
-    assert sources, name
-    items = re.findall(r'<li id="([^"]+)">(.*?)</li>', sources.group(1), re.S)
-    assert len(items) >= 3, name
-    ids = {item_id for item_id, _ in items}
-    for item_id, body in items:
-        assert "(last checked Nov 6, 2026)" in body, (name, item_id)
-        links = re.findall(r'href="(https://[^"]+)"', body)
-        assert links, (name, item_id)
-        for link in links:
-            host = urlparse(link).hostname
-            assert host in OFFICIAL_HOSTS, (name, host)
-    for href in re.findall(r'href="#([^"]+)"', html):
-        assert f'id="{href}"' in html, (name, href)
-    body = re.sub(r'<ol class="sources">.*?</ol>', " ", html, flags=re.S)
-    assert "nearby" not in body.lower() and "nearest" not in body.lower()
-    # Citation markers point at a source on the same page.
-    for sup in re.findall(r"<sup>.*?</sup>", html, re.S):
-        cites = re.findall(r'href="#([^"]+)"', sup)
-        assert cites, name
-        for cite in cites:
-            assert cite in ids, (name, cite)
-
 
 
 def assert_recheck_c1_browser(html, old, slug):
@@ -464,8 +403,7 @@ def check_site(out, graph):
         r'<h3 id="(list-[^"]+)">([^<]+)</h3>', old_map)
     sm = (out / "sitemap.xml").read_text()
     old_sm = origin_text("sitemap.xml")
-    assert sm.count("<loc>") == SITEMAP_AFTER
-    assert old_sm.count("<loc>") == 292
+    assert sm.count("<loc>") == old_sm.count("<loc>") == SITEMAP_AFTER
     old_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm)
     new_rows = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", sm)
     old_locs = [loc for loc, _ in old_rows]
@@ -645,16 +583,6 @@ def check_site(out, graph):
     for path in sorted(guide_dir.glob("*/index.html")):
         name = path.parent.name
         html = path.read_text()
-        if name in NEW_GUIDES:
-            assert_new_guide(html, name, sm, index)
-            body = sources_re.sub(" ", html)
-            found = set()
-            for href in city_hrefs(body):
-                target = href.strip("/")
-                if target in graph.by_slug:
-                    found.add(target)
-            assert found == NEW_GUIDES[name], (name, found, NEW_GUIDES[name])
-            continue
         old = origin_text(f"guides/{name}/index.html")
         assert title_re.search(html).group(1) == title_re.search(old).group(1)
         assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
@@ -685,7 +613,7 @@ def check_site(out, graph):
             raise SystemExit(f"unexpected guide {name}")
     index_html = (guide_dir / "index.html").read_text()
     assert city_hrefs(index_html).count("/denver/") == 1
-    for slug in NEW_GUIDES:
+    for slug in ("in-person-vs-remote-notary", "library-printing", "passport-acceptance-visit"):
         assert f'href="/guides/{slug}/"' in index_html
     notary = (out / "guides" / "notary-options" / "index.html").read_text()
     assert "How do I get something notarized?" in notary

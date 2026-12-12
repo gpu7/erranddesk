@@ -241,8 +241,7 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
     """
     old, new = json.loads(old_bytes), json.loads(new_bytes)
     assert old["v"] == new["v"] == 1
-    assert old["n"] == 292
-    assert new["n"] == SITEMAP_AFTER
+    assert old["n"] == new["n"] == SITEMAP_AFTER
     old_by = {doc["u"]: doc for doc in old["docs"]}
     new_by = {doc["u"]: doc for doc in new["docs"]}
     assert set(new_by) == (set(old_by) | NEW_POLICY_URLS) - FOLDED_URLS
@@ -376,8 +375,7 @@ def check_site(out):
     new_sm = (out / "sitemap.xml").read_text()
     old_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old_sm))
     new_rows = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", new_sm))
-    assert len(old_rows) == 292
-    assert len(new_rows) == SITEMAP_AFTER
+    assert len(old_rows) == len(new_rows) == SITEMAP_AFTER
     assert set(new_rows) == (set(old_rows) | NEW_POLICY_SITEMAP) - FOLDED_SITEMAP
     assert new_rows["https://erranddesk.com/about/"] == "2026-11-26"
     assert new_rows["https://erranddesk.com/privacy/"] == "2026-11-10"
@@ -407,7 +405,7 @@ def check_site(out):
     for loc in hub_sitemap:
         assert new_rows[loc] == "2026-12-07", (loc, new_rows.get(loc))
     certified_loc = "https://erranddesk.com/guides/certified-copies/"
-    assert old_rows[certified_loc] == "2026-12-03" and new_rows[certified_loc] == "2026-12-10"
+    assert old_rows[certified_loc] == new_rows[certified_loc] == "2026-12-10"
     frozen_lastmod = set(recheck_lastmod) | policy_lastmod | FOLDED_SITEMAP | hub_sitemap | {certified_loc}
     assert {k: v for k, v in old_rows.items() if k not in frozen_lastmod} == {
         k: v for k, v in new_rows.items() if k not in frozen_lastmod
