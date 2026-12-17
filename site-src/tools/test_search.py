@@ -127,6 +127,25 @@ NEW_POLICY_SITEMAP = {
     "https://erranddesk.com/privacy/",
     "https://erranddesk.com/contact/",
 }
+# California notary fee cap, written for the Jan. 1, 2027 effective date of AB 1597.
+CA_FEE_LASTMOD = {
+    "https://erranddesk.com/fresno/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/los-angeles/": ("2026-12-07", "2026-12-17"),
+    "https://erranddesk.com/san-diego/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/san-francisco/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/san-jose/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/guides/mobile-notary/": ("2026-10-27", "2026-12-17"),
+    "https://erranddesk.com/guides/notary-options/": ("2026-10-28", "2026-12-17"),
+}
+CA_FEE_URLS = {
+    "/fresno/", "/los-angeles/", "/san-diego/", "/san-francisco/", "/san-jose/",
+    "/guides/mobile-notary/", "/guides/notary-options/",
+}
+CA_FEE_FILES = {
+    "fresno/index.html", "los-angeles/index.html", "san-diego/index.html",
+    "san-francisco/index.html", "san-jose/index.html",
+    "guides/mobile-notary/index.html", "guides/notary-options/index.html",
+}
 
 
 def drop_policy_footer(text):
@@ -250,7 +269,11 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
             assert url not in new_by, url
             continue
         after = new_by[url]
-        if url not in HUB_URLS:
+        if url == "/los-angeles/":
+            assert before.get("t") == after.get("t"), url
+            assert "the $20 notary cap" in (after.get("d") or "")
+            assert "the $15 notary cap" not in (after.get("d") or "")
+        elif url not in HUB_URLS:
             assert before.get("t") == after.get("t"), url
             assert before.get("d") == after.get("d"), url
         elif url == "/lewiston/":
@@ -276,6 +299,8 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
                 assert "Details last checked Nov 30, 2026" in new_x[:200] or "All details last checked Nov 30, 2026" in new_x[:200], (url, new_x[:200])
             elif url == "/guides/certified-copies/":
                 assert new_x.startswith("Guide · Certified copies · Updated Dec 10, 2026"), new_x[:160]
+            elif url in CA_FEE_URLS:
+                assert "Dec 17, 2026" in new_x[:240], (url, new_x[:240])
             else:
                 assert old_x[:120] == new_x[:120], url
             assert len(new_x) > 80, url
@@ -290,7 +315,7 @@ def assert_search_index_except_faq(old_bytes, new_bytes, changed_urls):
     for url in old_by:
         if url in FOLDED_URLS or url in HUB_URLS or url in {"/map/", "/guides/"}:
             continue
-        if url in changed_urls or url in recheck_paths or url in {"/about/", "/contact/"}:
+        if url in changed_urls or url in recheck_paths or url in CA_FEE_URLS or url in {"/about/", "/contact/"}:
             continue
         assert old_flags.get(url, {}) == new_flags.get(url, {}), url
     assert "/duluth/" not in changed_urls
@@ -406,7 +431,9 @@ def check_site(out):
         assert new_rows[loc] == "2026-12-07", (loc, new_rows.get(loc))
     certified_loc = "https://erranddesk.com/guides/certified-copies/"
     assert old_rows[certified_loc] == new_rows[certified_loc] == "2026-12-10"
-    frozen_lastmod = set(recheck_lastmod) | policy_lastmod | FOLDED_SITEMAP | hub_sitemap | {certified_loc}
+    for loc, (old_d, new_d) in CA_FEE_LASTMOD.items():
+        assert old_rows[loc] == old_d and new_rows[loc] == new_d, (loc, old_rows.get(loc), new_rows.get(loc))
+    frozen_lastmod = set(recheck_lastmod) | policy_lastmod | FOLDED_SITEMAP | hub_sitemap | {certified_loc} | set(CA_FEE_LASTMOD)
     assert {k: v for k, v in old_rows.items() if k not in frozen_lastmod} == {
         k: v for k, v in new_rows.items() if k not in frozen_lastmod
     }
@@ -491,6 +518,19 @@ def check_site(out):
             assert 'datetime="2026-12-10"' in text
             assert "How long does a birth certificate take?" in text
             assert re.search(r"<title>(.*?)</title>", text).group(1) == re.search(r"<title>(.*?)</title>", old.decode()).group(1)
+            continue
+        if rel in CA_FEE_FILES:
+            text = new.decode()
+            assert 'datetime="2026-12-17"' in text, rel
+            assert "$20 per signature" in text, rel
+            if rel == "guides/notary-options/index.html":
+                assert "$15 in Colorado" in text
+                assert "$15 (California" not in text
+            if rel == "guides/mobile-notary/index.html":
+                assert "$15 per document" in text
+                assert "$15 per signature for an acknowledgment" not in text
+            if rel == "fresno/index.html":
+                assert "$15 a signature" in text
             continue
         if rel in {slug + "/index.html" for slug in HUB_CITIES} or rel in ("map/index.html", "llms.txt", "guides/index.html"):
             if rel == "llms.txt":
