@@ -185,7 +185,9 @@ def main():
             desc = re.search(r'<meta name="description" content="([^"]*)">', (out / rel).read_text()).group(1)
             old_desc = re.search(r'<meta name="description" content="([^"]*)">', origin_text(rel)).group(1)
             if desc != old_desc:
-                if rel != "lewiston/index.html" or "Auburn" not in desc:
+                if rel == "los-angeles/index.html" and "the $20 notary cap" in desc and "the $15 notary cap" not in desc:
+                    pass
+                elif rel != "lewiston/index.html" or "Auburn" not in desc:
                     raise SystemExit(f"{rel}: description changed")
 
         denver = (out / "denver" / "index.html").read_text()
@@ -254,6 +256,21 @@ def main():
             old_sm = re.sub(
                 rf"(<loc>https://erranddesk.com/guides/{slug}/</loc>)<lastmod>[^<]+</lastmod>",
                 rf"\1<lastmod>{day}</lastmod>",
+                old_sm,
+            )
+        # AB 1597 notary fee cap, held for the Jan. 1, 2027 effective date.
+        for loc in (
+            "https://erranddesk.com/fresno/",
+            "https://erranddesk.com/los-angeles/",
+            "https://erranddesk.com/san-diego/",
+            "https://erranddesk.com/san-francisco/",
+            "https://erranddesk.com/san-jose/",
+            "https://erranddesk.com/guides/mobile-notary/",
+            "https://erranddesk.com/guides/notary-options/",
+        ):
+            old_sm = re.sub(
+                rf"(<loc>{re.escape(loc)}</loc>)<lastmod>[^<]+</lastmod>",
+                rf"\1<lastmod>2026-12-17</lastmod>",
                 old_sm,
             )
         assert sm == old_sm

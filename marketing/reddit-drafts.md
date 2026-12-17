@@ -101,7 +101,7 @@ Links appear in only 6 drafts (r/Adulting A/B, r/FedEx B, r/ups B, City A/B). Th
 
 ### 7A: Reply. Use when the OP asks "the notary wants $40 to notarize one page. Is that legal?" (LINK-FREE)
 
-> It depends on your state, because state law caps the notary fee itself. Examples: New York's cap is $2, Florida's $10 per act, and California's $15 per signature for an acknowledgment. Colorado's is $15. Travel is a separate charge. Many states allow a travel fee only if you agree to it before the notary travels, and a few cap it (Connecticut and Wyoming tie it to the IRS mileage rate). Look up your state's notary fee statute or your secretary of state's notary page. Ask for the notary fee and any travel fee separately, in writing, before booking.
+> It depends on your state, because state law caps the notary fee itself. Examples: New York's cap is $2, Florida's $10 per act, and California's $20 per signature for an acknowledgment (Gov. Code § 8211 as amended by AB 1597, effective Jan. 1, 2027). Colorado's is $15. Travel is a separate charge. Many states allow a travel fee only if you agree to it before the notary travels, and a few cap it (Connecticut and Wyoming tie it to the IRS mileage rate). Look up your state's notary fee statute or your secretary of state's notary page. Ask for the notary fee and any travel fee separately, in writing, before booking.
 
 ### 7B: Reply. Use when the OP asks "a foreign court wants my FBI background check apostilled. Do I notarize it first?" (LINK-FREE)
 

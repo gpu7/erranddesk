@@ -78,6 +78,17 @@ FOLDED_CITIES = {
 }
 HUB_CITIES = set(FOLDED_CITIES.values())
 FOLDED_SITEMAP = {f"https://erranddesk.com/{slug}/" for slug in FOLDED_CITIES}
+# California notary fee cap, written for the Jan. 1, 2027 effective date of AB 1597.
+CA_NOTARY_CITIES = {"fresno", "los-angeles", "san-diego", "san-francisco", "san-jose"}
+CA_FEE_LASTMOD = {
+    "https://erranddesk.com/fresno/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/los-angeles/": ("2026-12-07", "2026-12-17"),
+    "https://erranddesk.com/san-diego/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/san-francisco/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/san-jose/": ("2026-10-30", "2026-12-17"),
+    "https://erranddesk.com/guides/mobile-notary/": ("2026-10-27", "2026-12-17"),
+    "https://erranddesk.com/guides/notary-options/": ("2026-10-28", "2026-12-17"),
+}
 CITY_PAGES = 255  # 265 graph cities minus the 10 satellites folded into hubs
 SITEMAP_AFTER = 282  # published URLs on origin/main and in a fresh build
 
@@ -89,6 +100,29 @@ NEW_POLICY_SITEMAP = {
     "https://erranddesk.com/privacy/",
     "https://erranddesk.com/contact/",
 }
+
+
+def assert_ca_city_notary_fee(html, slug):
+    """Jan. 1, 2027 statewide cap. Local fees, including Fresno's $15 clerk fee, stay."""
+    assert 'datetime="2026-12-17"' in html, slug
+    assert '"dateModified": "2026-12-17"' in html, slug
+    assert "As of Jan. 1, 2027, California notaries may charge at most $20 per signature" in html, slug
+    assert "caps an acknowledgment or proof at $20 per signature" in html, slug
+    assert "Deposition services are capped at $35" in html, slug
+    assert "$12 for the certificate to the deposition" in html, slug
+    assert "vote-by-mail ballot identification envelopes or other voting materials is free" in html, slug
+    assert "Effective date (statewide)" in html, slug
+    assert "Scheduled change" not in html, slug
+    assert "raises that to $20" not in html, slug
+    assert "as published now" not in html, slug
+    assert "still shows $15" not in html, slug
+    assert "last checked Dec 17, 2026" in html, slug
+    if slug == "fresno":
+        assert "The County Clerk notarizes for $15 a signature" in html
+    if slug == "los-angeles":
+        assert "the $20 notary cap" in html
+        assert "the $15 notary cap" not in html
+        assert "$91" in html
 
 
 def drop_policy_footer(text):
@@ -442,6 +476,8 @@ def check_site(out, graph):
             assert new_date == "2026-12-07", (loc, old_date, new_date)
         elif loc in recheck_lastmod:
             assert (old_date, new_date) == recheck_lastmod[loc], (loc, old_date, new_date)
+        elif loc in CA_FEE_LASTMOD:
+            assert (old_date, new_date) == CA_FEE_LASTMOD[loc], (loc, old_date, new_date)
         elif loc in policy_lastmod:
             continue
         else:
@@ -464,7 +500,12 @@ def check_site(out, graph):
         pages += 1
         if slug not in HUB_CITIES:
             assert title_re.search(html).group(1) == title_re.search(old).group(1)
-            assert desc_re.search(html).group(1) == desc_re.search(old).group(1)
+            new_desc = desc_re.search(html).group(1)
+            old_desc = desc_re.search(old).group(1)
+            if slug == "los-angeles":
+                assert old_desc.replace("the $15 notary cap", "the $20 notary cap") == new_desc
+            else:
+                assert new_desc == old_desc, slug
         assert canon_re.search(html).group(1) == canon_re.search(old).group(1)
         if slug in HUB_CITIES:
             assert 'datetime="2026-12-07"' in html
@@ -520,6 +561,8 @@ def check_site(out, graph):
             assert_recheck_c1_browser(html, old, slug)
         elif slug in {"knoxville", "bangor", "columbus-ga"}:
             assert_nov9_city_facts(html, old, slug)
+        elif slug in CA_NOTARY_CITIES:
+            assert_ca_city_notary_fee(html, slug)
         elif slug == "hartford":
             # CT/CA/CO/DE quarterly recheck (Nov 16, 2026): Hartford library mobile-printing URL moved.
             assert 'Details last checked <time datetime="2026-11-16">Nov 16, 2026</time>' in html
@@ -591,6 +634,21 @@ def check_site(out, graph):
             assert 'id="timing"' in html
             assert 'datetime="2026-12-10"' in html
             assert "How long does a birth certificate take?" in html
+        elif name == "mobile-notary":
+            assert 'datetime="2026-12-17"' in html
+            assert "$20 per signature for an acknowledgment; $20 for a jurat or oath (as of Jan. 1, 2027)" in html
+            assert "California's cap is $20 per signature" in html
+            assert "$15 per signature for an acknowledgment" not in html
+            assert 'id="colorado"' in html and "$15 per document" in html
+            assert 'id="m55"' in html
+        elif name == "notary-options":
+            assert 'datetime="2026-12-17"' in html
+            assert "$20 per signature for an acknowledgment. $20 for a jurat or oath (as of Jan. 1, 2027)" in html
+            assert "$15 in Colorado and $20 in California" in html
+            assert "Colorado's in-person maximum is $15" in html
+            assert "$15 (California, Colorado)" not in html
+            assert "$15 per document" in html
+            assert 'id="n26"' in html
         else:
             assert drop_policy_footer(page_outside_faq(html)) == drop_policy_footer(page_outside_faq(old)), name
             if visible_question_faqs(html) == visible_question_faqs(old):
